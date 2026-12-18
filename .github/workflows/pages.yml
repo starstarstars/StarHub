@@ -1,0 +1,31 @@
+name: StarHub
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: starhub-pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh weekly picks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir site
+          cp index.html site/
+          gh api -X GET search/repositories -f q="created:>=$(date -u -d '7 days ago' +%F) archived:false fork:false" -f sort=stars -f order=desc -F per_page=30 | jq -e '{time: (now|todate), items: [.items[]|{id,full_name,description,stargazers_count,language,pushed_at}]}' > site/daily.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
