@@ -1,0 +1,82 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>StarHub · GitHub 项目发现</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f4f6fa;--card:white;--ink:#182437;--sub:#596980;--line:#dce3ec;--accent:#225acc;background:var(--bg);color:var(--ink);font:15px/1.65 "Segoe UI","Microsoft Yahei",sans-serif;margin:auto;padding:32px 5%;max-width:1350px}body.dark{--bg:#101620;--card:#192331;--ink:#eff5ff;--sub:#afbed2;--line:#344359;--accent:#90baff;color-scheme:dark}
+header,nav,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}b{font-size:22px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);padding:8px 13px;border-radius:9px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:var(--accent)}.on{background:#245dd5;color:white;border-color:transparent}aside{background:linear-gradient(115deg,#10294e,#1953a0);color:white;border-radius:18px;padding:24px 28px;margin:24px 0}aside a{color:white;border-bottom:1px solid #88afe2;margin-right:18px;display:inline-block}h1{margin:0 0 10px;font-size:26px}section{margin:16px 0}input[type=search]{flex:1;min-width:170px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:16px}article{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:20px;display:flex;flex-direction:column;overflow-wrap:anywhere}article p{flex:1}small,div,footer{color:var(--sub);font-size:14px}h3{margin:2px 0;font-size:20px}footer{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}footer button{padding:4px 9px}footer a{margin-right:auto}#status{margin:16px 0}#more{display:block;margin:24px auto}#more[hidden]{display:none}
+</style>
+<header><b>✦ StarHub　<small>GitHub 项目发现</small></b><button id=theme>◐ 切换明暗</button></header>
+<aside><h1>社区正在关注什么？</h1>打开 GitHub Trending　<a href="https://github.com/trending?since=daily">今日 ↗</a><a href="https://github.com/trending?since=weekly">本周 ↗</a><a href="https://github.com/trending?since=monthly">本月 ↗</a></aside>
+<nav id=tabs></nav>
+<section><input type=search id=q placeholder="输入关键词，如 clipboard、AI 或 topic:automation"><select id=stars aria-label="最低星数"><option value=0>不限星数</option><option>100</option><option>500</option><option>1000</option><option>5000</option><option>10000</option></select>星以上<select id=days aria-label="最近推送"><option value=0>不限推送时间</option><option value=30>近 30 天推送</option><option value=90>近 90 天推送</option><option value=365>近一年推送</option></select><button class=on id=run>搜索 / 刷新</button></section>
+<nav><label><input type=checkbox id=hide>隐藏已读</label><label><input type=checkbox id=auto>每小时刷新</label><a id=web>在 GitHub 查看 ↗</a></nav>
+<div id=status role=status></div><main id=grid></main><button hidden id=more>加载更多</button>
+<script>
+const $=id=>document.getElementById(id), date=n=>new Date(Date.now()-86400000*n).toISOString().slice(0,10)
+let s={},mode=0,rows=[],seq=0,page=1,msg='',persist=true
+try{s=JSON.parse(localStorage.pickstar||'{}')}catch{persist=false}
+s.fav??={};s.read??={};mode=s.mode||0
+function save(){try{localStorage.pickstar=JSON.stringify(s)}catch{persist=false}}
+const modes=['Windows 提效','近 7 天新项目','近 30 天新项目','我的兴趣','收藏夹','AI 工具','小众宝藏','每日精选']
+const seed=[['microsoft/PowerToys','窗口分区、批量重命名、屏幕取色等 Windows 工具。'],['Flow-Launcher/Flow.Launcher','用键盘快速启动应用、搜索文件。'],['ShareX/ShareX','截图、录屏和自动化处理。'],['files-community/Files','支持标签页的文件管理器。'],['marticliment/UniGetUI','用图形界面管理和更新软件包。'],['DittoClipboard/Ditto','保存和检索剪贴板历史。']].map(([full_name,description])=>({full_name,description,id:full_name}))
+const esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function draw(){
+$('status').textContent=msg+(persist?'':' · 浏览器未允许本地保存') 
+$('grid').innerHTML=''
+for(const r of rows){
+let n=r.full_name,k=n.toLowerCase(),url='https://github.com/'+n
+if(!/^[\w.-]+\/[\w.-]+$/.test(n)||mode!==4&&s.hide&&s.read[k])continue
+let el=document.createElement('article')
+el.innerHTML='<small>'+n.split('/')[0]+(s.read[k]?' · 已读':'')+'</small><h3><a href="'+url+'">'+n.split('/')[1]+' ↗</a></h3><p>'+esc(r.description||'暂无简介')+'</p><div>'+(r.pushed_at?'★ '+r.stargazers_count.toLocaleString()+'　'+esc(r.language||'')+'　推送 '+r.pushed_at.slice(0,10):'精选推荐 · 无实时数据')+'</div><footer><a href="'+url+'/releases">发行版 ↗</a><button>'+(s.fav[k]?'★ 已收藏':'☆ 收藏')+'</button><button>'+(s.read[k]?'设为未读':'标已读')+'</button></footer>'
+let [f,b]=el.querySelectorAll('button')
+f.onclick=()=>{if(s.fav[k])delete s.fav[k];else s.fav[k]=r;save();if(mode===4)load();else draw()}
+b.onclick=()=>{s.read[k]=!s.read[k];save();draw()}
+el.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener';a.onclick=()=>{s.read[k]=true;save();setTimeout(draw,50)}})
+$('grid').append(el)
+}
+if(!$('grid').children.length)$('grid').textContent='暂无可显示的项目。可调整筛选条件或取消隐藏已读。'
+}
+async function load(p=1){
+let id=++seq
+$('more').hidden=true
+if(mode===4){rows=Object.values(s.fav);msg='本地收藏 · '+rows.length+' 个项目';draw();return}
+if(mode===7){try{let data=await (await fetch("./daily.json",{cache:"no-store"})).json();if(id!==seq)return;rows=data.items;msg="近 7 天新项目 · 按累计星数排名 · 更新于 "+new Date(data.time).toLocaleString()}catch{if(id!==seq)return;rows=[];msg="精选数据暂不可用，请查看近 7 天新项目"}draw();return}
+let q=$('q').value.trim(),min=$('stars').value,d=$('days').value
+s[mode]=[q,min,d];save()
+let term=[['windows','','',''][mode],mode===1||mode===2?'created:>='+date(mode===1?7:30):'',q,q.includes('stars:')?'':'stars:>='+min,d>0?'pushed:>='+date(d):'','archived:false','fork:false'].filter(Boolean).join(' ')
+let params=new URLSearchParams({q:term,sort:'stars',order:'desc',per_page:30,page:p})
+$('web').href='https://github.com/search?type=repositories&s=stars&o=desc&q='+encodeURIComponent(term)
+if(p===1)rows=[]
+msg='正在查询 GitHub…';draw()
+try{
+let res=await fetch('https://api.github.com/search/repositories?'+params,{signal:AbortSignal.timeout(15000)})
+if(!res.ok)throw Error(String(res.status))
+let data=await res.json()
+if(id!==seq)return
+page=p
+rows=[...new Map([...rows,...data.items].map(r=>[r.id,r])).values()]
+msg='按累计星数排序 · 已加载 '+rows.length+' 项 · '+new Date().toLocaleTimeString()
+$('more').hidden=data.items.length<30||p>=33
+}catch(e){if(id!==seq)return
+msg=(['403','429'].includes(e.message)?'请求受限，请稍后刷新':e.message==='422'?'请检查搜索条件':'无法连接 GitHub，可用上方链接直接搜索')
+if(mode===0&&p===1){rows=seed;msg+=' · 以下为离线精选，未应用筛选'}
+}
+draw()
+}
+function select(i){
+mode=s.mode=i;save()
+Array.from($('tabs').children).forEach((b,j)=>b.className=i===j?'on':'')
+let [q,m,d]=s[i]||[['productivity',1000,365],['',0,0],['',100,0],['topic:automation',500,0],['',0,0],['topic:ai-agents',500,90],['topic:productivity stars:100..999',0,30],['',0,0]][i]
+$('q').value=q;$('stars').value=m;$('days').value=d
+document.querySelector('section').style.display=(i===4||i===7)?'none':'flex';$('web').hidden=i===4||i===7;$('hide').disabled=i===4
+load()
+}
+modes.forEach((t,i)=>{let b=document.createElement('button');b.textContent=t;b.onclick=()=>select(i);$('tabs').append(b)})
+for(let k of ['hide','auto']){$(k).checked=!!s[k];$(k).onchange=()=>{s[k]=$(k).checked;save();draw()}}
+document.body.classList.toggle('dark',!!s.dark)
+$('theme').onclick=()=>{s.dark=document.body.classList.toggle('dark');save()}
+$('run').onclick=()=>load();$('more').onclick=()=>load(page+1)
+$('q').onkeydown=e=>{if(e.key==='Enter')load()}
+$('web').target='_blank'
+setInterval(()=>{if(s.auto&&mode!==4)load()},3600000)
+select(mode)
+</script></html>
+
